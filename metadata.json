@@ -1,0 +1,6 @@
+{
+  "name": "Fatiador Kids Studio",
+  "description": "Estúdio colorido 3D de corte de pixels para vídeos infantis no YouTube Kids, com sequência de imagens, modo horizontal e vertical, criador de thumbnails e ferramentas de SEO.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

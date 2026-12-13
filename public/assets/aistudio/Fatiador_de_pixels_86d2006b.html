@@ -1,0 +1,372 @@
+<!doctype html>
+<html lang="pt-BR"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Fatiador de pixels</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<meta name="claude:search" content="Animação 3D de uma placa de gelatina roxa que é cortada por uma faca, de 1 pixel até 16.384, revelando uma imagem em mosaico. Troque a imagem, o título e o nome, ajuste a velocidade e reproduza de novo. Parecida com os vídeos virais de corte de pixels.">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Montserrat:wght@600;800;900&family=Inter:wght@400;600&display=swap">
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<style>
+  /* Layout: palco vertical 9:16 à esquerda, painel de controles à direita; empilha no celular. */
+  :root{
+    --bg:#f3eeea; --panel:#fffdfb; --fg:#2a211c; --muted:#7b6c62; --line:#e3d8d0;
+    --accent:#6a3df0; --accent-fg:#ffffff;
+    --font-ui:'Inter',system-ui,sans-serif; --font-display:'Montserrat',system-ui,sans-serif;
+  }
+  @media (prefers-color-scheme: dark){:root:not([data-theme="light"]){
+    --bg:#17120f; --panel:#211a16; --fg:#f2e9e2; --muted:#a39286; --line:#3a2f28;
+    --accent:#8f6bff; --accent-fg:#14100d; color-scheme:dark;}}
+  :root[data-theme="dark"]{
+    --bg:#17120f; --panel:#211a16; --fg:#f2e9e2; --muted:#a39286; --line:#3a2f28;
+    --accent:#8f6bff; --accent-fg:#14100d; color-scheme:dark;}
+  *{box-sizing:border-box}
+  body{background:var(--bg);color:var(--fg);font-family:var(--font-ui);font-size:14px;
+    padding-block:16px;padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px));}
+  .app{display:flex;gap:24px;justify-content:center;align-items:flex-start;flex-wrap:wrap;max-width:900px;margin:0 auto}
+  .stage{position:relative;container-type:inline-size;width:min(100%,calc((100vh - 40px) * 9 / 16));aspect-ratio:9/16;
+    border-radius:14px;overflow:hidden;background:#b8603f;flex:0 0 auto;min-width:0}
+  .stage canvas{position:absolute;inset:0;width:100%;height:100%;display:block}
+  .vig{position:absolute;inset:0;pointer-events:none;
+    background:radial-gradient(120% 75% at 50% 46%,rgba(0,0,0,0) 45%,rgba(20,8,4,.55) 100%),
+    linear-gradient(to bottom,rgba(20,8,4,.5),rgba(0,0,0,0) 22%,rgba(0,0,0,0) 78%,rgba(20,8,4,.55))}
+  .txt{position:absolute;left:0;right:0;text-align:center;color:#fff;font-family:var(--font-display);font-weight:900;
+    text-transform:uppercase;pointer-events:none}
+  .title{top:11%;font-size:7.6cqw;line-height:1.02;padding:0 6%;
+    text-shadow:0 .5cqw 0 rgba(90,40,10,.55),0 0 2cqw rgba(60,20,0,.5);-webkit-text-stroke:.25cqw rgba(110,50,15,.55);paint-order:stroke fill}
+  .title.final{color:#ffd23f}
+  .handle{top:68%;font-size:3.1cqw;font-weight:800;opacity:.55;letter-spacing:.02em}
+  .pill{position:absolute;top:67.2%;left:50%;transform:translateX(-50%);background:#16121a;border:.5cqw solid #ff2d95;color:#fff;
+    font-family:var(--font-display);font-weight:900;font-size:3cqw;padding:1.3cqw 3.4cqw;border-radius:99px;white-space:nowrap;
+    text-transform:uppercase}
+  .pill b{color:#ff2d95;font-weight:900}
+  .cuts{top:73.2%;font-size:2.2cqw;font-weight:800;opacity:.8;letter-spacing:.04em}
+  .pixels{top:75.6%;font-size:5.4cqw;line-height:1;text-shadow:0 .4cqw 0 rgba(90,40,10,.5)}
+  .panel{flex:1 1 280px;min-width:0;max-width:340px;background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:20px;
+    display:flex;flex-direction:column;gap:16px}
+  h1{font-family:var(--font-display);font-weight:800;font-size:20px;margin:0;text-wrap:balance}
+  .sub{margin:-8px 0 0;color:var(--muted);line-height:1.45}
+  label{display:flex;flex-direction:column;gap:6px;font-weight:600;font-size:12px;letter-spacing:.04em;text-transform:uppercase;color:var(--muted)}
+  input[type=text]{font:inherit;font-size:14px;text-transform:none;letter-spacing:0;font-weight:400;color:var(--fg);background:var(--bg);
+    border:1px solid var(--line);border-radius:8px;padding:9px 10px;width:100%}
+  input[type=file]{font:inherit;font-size:13px;color:var(--fg);text-transform:none;letter-spacing:0;font-weight:400;width:100%}
+  input[type=range]{width:100%;accent-color:var(--accent)}
+  .row{display:flex;gap:8px;flex-wrap:wrap}
+  button{font:inherit;font-weight:600;cursor:pointer;border-radius:8px;padding:10px 14px;border:1px solid var(--line);background:var(--bg);color:var(--fg);flex:1}
+  button.primary{background:var(--accent);color:var(--accent-fg);border-color:transparent}
+  :focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+  .time{display:flex;align-items:center;gap:10px;font-variant-numeric:tabular-nums;color:var(--muted);font-size:12px}
+  .hint{color:var(--muted);font-size:12px;line-height:1.45;margin:0}
+  @media (max-width:640px){.stage{width:100%}.panel{max-width:none}}
+</style>
+
+<div class="app">
+  <div class="stage" id="stage">
+    <canvas id="gl"></canvas>
+    <div class="vig"></div>
+    <div class="txt title" id="title">ADIVINHA QUEM VOLTOU?</div>
+    <div class="txt handle" id="handle">@seuperfil</div>
+    <div class="pill" id="pill" hidden>SIGA <b id="pillh">@seuperfil</b></div>
+    <div class="txt cuts" id="cuts">0 CORTES</div>
+    <div class="txt pixels" id="pixels">1 PIXEL</div>
+  </div>
+
+  <div class="panel">
+    <h1>Fatiador de pixels</h1>
+    <p class="sub">Uma placa de gelatina é cortada até virar 128 × 128 pixels e revela a sua imagem.</p>
+    <label for="img">Sua imagem
+      <input id="img" type="file" accept="image/*">
+    </label>
+    <label for="t1">Título inicial
+      <input id="t1" type="text" value="Adivinha quem voltou?" maxlength="40">
+    </label>
+    <label for="t2">Nome no final
+      <input id="t2" type="text" value="Fulano" maxlength="24">
+    </label>
+    <label for="hd">Perfil
+      <input id="hd" type="text" value="@seuperfil" maxlength="30">
+    </label>
+    <label for="sp">Velocidade <span id="spv" style="float:right">1×</span>
+      <input id="sp" type="range" min="0.5" max="2" step="0.1" value="1">
+    </label>
+    <div class="time">
+      <span id="tc">0.0s</span>
+      <input id="seek" type="range" min="0" max="1000" value="0" aria-label="Linha do tempo">
+    </div>
+    <div class="row">
+      <button id="play" type="button">Pausar</button>
+      <button id="replay" type="button" class="primary">Reproduzir de novo</button>
+    </div>
+    <p class="hint">A imagem padrão é um personagem de exemplo. Envie qualquer foto quadrada para ver o corte com ela.</p>
+  </div>
+</div>
+
+<script>
+(function(){
+  const N = 128, W = 4.2, S = W / N, H = 0.62, CAP = 0.06;
+  const CUTS = [0,1,2,4,6,9,12,15,19,23,28,33,39,46,53,60,68,78,87,98,108,120,132,145,159,174,189,205,222,240,254];
+  const stages = CUTS.map(c => {
+    const t = c + 2, cols = Math.min(N, Math.ceil(t / 2)), rows = Math.min(N, t - cols);
+    return {c, cols, rows};
+  });
+  const NS = stages.length - 1;
+  const T0 = 0.7, TS = 0.45, REVEAL = 1.3, HOLD = 3.2;
+  const TOTAL = T0 + NS * TS + REVEAL + HOLD;
+  const GAPF = 0.14;
+
+  const clamp = (x,a,b)=>Math.max(a,Math.min(b,x));
+  const lerp = (a,b,t)=>a+(b-a)*t;
+  const easeOut = t=>1-Math.pow(1-t,3);
+  const easeIO = t=>t<.5?4*t*t*t:1-Math.pow(-2*t+2,3)/2;
+
+  /* ---------- imagem ---------- */
+  const pix = new Float32Array(N*N*3);
+  function readCanvas(cv){
+    const d = cv.getContext('2d').getImageData(0,0,N,N).data;
+    for (let i=0;i<N*N;i++){ pix[i*3]=d[i*4]/255; pix[i*3+1]=d[i*4+1]/255; pix[i*3+2]=d[i*4+2]/255; }
+  }
+  function defaultImage(){
+    const c = document.createElement('canvas'); c.width=c.height=512; const g=c.getContext('2d');
+    let bg=g.createLinearGradient(0,0,0,512); bg.addColorStop(0,'#1a1038'); bg.addColorStop(1,'#0b0820'); g.fillStyle=bg; g.fillRect(0,0,512,512);
+    let rg=g.createRadialGradient(256,230,10,256,230,230); rg.addColorStop(0,'rgba(255,90,170,.75)'); rg.addColorStop(1,'rgba(255,90,170,0)'); g.fillStyle=rg; g.fillRect(0,0,512,512);
+    const lights=['#ffb347','#4fd1c5','#ff6fa5','#ffd23f'];
+    for(let i=0;i<46;i++){ g.fillStyle=lights[i%4]; g.globalAlpha=.55; g.fillRect(((i*97)%470)+16,300+((i*53)%150),9,13);} g.globalAlpha=1;
+    // corpo
+    g.fillStyle='#f26a2e'; g.beginPath(); g.moveTo(150,512); g.quadraticCurveTo(140,340,256,330); g.quadraticCurveTo(372,340,362,512); g.fill();
+    g.fillStyle='#c94f1c'; g.fillRect(244,340,24,172);
+    // braço acenando
+    g.strokeStyle='#f26a2e'; g.lineWidth=40; g.lineCap='round'; g.beginPath(); g.moveTo(350,380); g.lineTo(420,320); g.lineTo(412,262); g.stroke();
+    g.fillStyle='#fff'; g.beginPath(); g.arc(412,246,24,0,7); g.fill();
+    // cabeça
+    g.fillStyle='#fff'; g.beginPath(); g.arc(256,235,108,0,7); g.fill();
+    g.fillStyle='#dfe4ff'; g.beginPath(); g.arc(256,300,60,0,3.14); g.fill();
+    // capuz verde-água
+    g.fillStyle='#1fa59a'; g.beginPath(); g.arc(256,205,110,3.2,6.22); g.fill(); g.fillRect(146,196,220,30);
+    // óculos
+    g.fillStyle='#14102a'; g.fillRect(172,236,78,44); g.fillRect(262,236,78,44); g.fillRect(246,246,20,10);
+    g.fillStyle='rgba(255,255,255,.35)'; g.fillRect(180,243,22,9); g.fillRect(270,243,22,9);
+    // sorriso
+    g.strokeStyle='#14102a'; g.lineWidth=9; g.beginPath(); g.arc(256,300,36,.25,2.9); g.stroke();
+    return c;
+  }
+  function loadToGrid(src){
+    const c = document.createElement('canvas'); c.width=c.height=N; const g=c.getContext('2d');
+    const w = src.naturalWidth||src.width, h = src.naturalHeight||src.height, m=Math.min(w,h);
+    g.imageSmoothingQuality='high'; g.drawImage(src,(w-m)/2,(h-m)/2,m,m,0,0,N,N);
+    readCanvas(c); recolorAll();
+  }
+
+  /* ---------- mapas por estágio ---------- */
+  function stageMaps(st){
+    const colMap=new Uint8Array(N), rowMap=new Uint8Array(N), ex=new Uint8Array(N), ey=new Uint8Array(N);
+    const mk=(n,map,e)=>{ for(let i=0;i<N;i++){ const p=Math.floor(i*n/N); map[i]=p;
+        const first=Math.ceil(p*N/n), last=Math.ceil((p+1)*N/n)-1; e[i]=Math.min(i-first,last-i);} };
+    mk(st.cols,colMap,ex); mk(st.rows,rowMap,ey);
+    const gx=GAPF*W/st.cols, gz=GAPF*W/st.rows;
+    const offX=new Float32Array(N), offZ=new Float32Array(N);
+    for(let i=0;i<N;i++){ offX[i]=(colMap[i]-(st.cols-1)/2)*gx; offZ[i]=(rowMap[i]-(st.rows-1)/2)*gz; }
+    return {colMap,rowMap,ex,ey,offX,offZ,cols:st.cols,rows:st.rows};
+  }
+  const maps = stages.map(stageMaps);
+
+  /* ---------- three.js ---------- */
+  const stage = document.getElementById('stage');
+  const canvas = document.getElementById('gl');
+  const renderer = new THREE.WebGLRenderer({canvas, antialias:true});
+  renderer.setPixelRatio(Math.min(window.devicePixelRatio||1,2));
+  const scene = new THREE.Scene();
+  const camera = new THREE.PerspectiveCamera(30, 9/16, .1, 100);
+  scene.add(new THREE.AmbientLight(0xffffff,.78));
+  const sun = new THREE.DirectionalLight(0xffffff,.85); sun.position.set(-3,8,4); scene.add(sun);
+  const rim = new THREE.DirectionalLight(0xffc8e8,.25); rim.position.set(4,2,-3); scene.add(rim);
+
+  // mesa de madeira
+  (function(){
+    const c=document.createElement('canvas'); c.width=1024; c.height=1024; const g=c.getContext('2d');
+    const gr=g.createLinearGradient(0,0,0,1024); gr.addColorStop(0,'#e5846a'); gr.addColorStop(.5,'#cf7a52'); gr.addColorStop(1,'#bf6a45');
+    g.fillStyle=gr; g.fillRect(0,0,1024,1024);
+    let s=7; const rnd=()=>{s=(s*16807)%2147483647;return s/2147483647;};
+    for(let i=0;i<260;i++){ g.strokeStyle='rgba('+(rnd()<.5?'110,50,25':'255,200,160')+','+(.04+rnd()*.1)+')'; g.lineWidth=.6+rnd()*2.2;
+      const y=rnd()*1024; g.beginPath(); g.moveTo(0,y); for(let x=0;x<=1024;x+=64) g.lineTo(x,y+(rnd()-.5)*5); g.stroke(); }
+    for(let i=0;i<6;i++){ g.fillStyle='rgba(70,30,12,.25)'; g.fillRect(0,i*170,1024,2); }
+    const t=new THREE.CanvasTexture(c); t.anisotropy=4;
+    const m=new THREE.Mesh(new THREE.PlaneGeometry(26,26), new THREE.MeshPhongMaterial({map:t,shininess:12,specular:0x442211}));
+    m.rotation.x=-Math.PI/2; scene.add(m);
+    // sombra suave sob a placa
+    const sc=document.createElement('canvas'); sc.width=sc.height=256; const sg=sc.getContext('2d');
+    const rgd=sg.createRadialGradient(128,128,30,128,128,128); rgd.addColorStop(0,'rgba(30,10,0,.55)'); rgd.addColorStop(1,'rgba(30,10,0,0)');
+    sg.fillStyle=rgd; sg.fillRect(0,0,256,256);
+    const sh=new THREE.Mesh(new THREE.PlaneGeometry(W*1.55,W*1.55), new THREE.MeshBasicMaterial({map:new THREE.CanvasTexture(sc),transparent:true,depthWrite:false}));
+    sh.rotation.x=-Math.PI/2; sh.position.y=.004; scene.add(sh);
+  })();
+
+  const COUNT=N*N;
+  const geo=new THREE.BoxGeometry(1,1,1);
+  const baseMesh=new THREE.InstancedMesh(geo,new THREE.MeshPhongMaterial({color:0xffffff,shininess:70,specular:0x9988ff}),COUNT);
+  const capMesh=new THREE.InstancedMesh(geo,new THREE.MeshPhongMaterial({color:0xffffff,shininess:90,specular:0xccbbff}),COUNT);
+  baseMesh.frustumCulled=capMesh.frustumCulled=false;
+  scene.add(baseMesh); scene.add(capMesh);
+  const bc=new THREE.Color(.34,.18,.86);
+  for(let i=0;i<COUNT;i++) baseMesh.setColorAt(i,bc);
+  baseMesh.instanceColor.needsUpdate=true;
+  capMesh.setColorAt(0,bc);
+
+  const bx=new Float32Array(N), bz=new Float32Array(N);
+  for(let i=0;i<N;i++){ bx[i]=(i+.5)*S-W/2; bz[i]=(i+.5)*S-W/2; }
+
+  // faca
+  const knife=new THREE.Group(); const kwrap=new THREE.Group(); kwrap.add(knife);
+  (function(){
+    // faca de plástico infantil: lâmina grossa de ponta redonda e cabo colorido
+    const L=W*1.2, h=.72, r=.2, sh=new THREE.Shape();
+    sh.moveTo(0,0); sh.lineTo(L-r,0); sh.quadraticCurveTo(L+.05,0,L+.05,r); sh.lineTo(L+.05,h-r*.6);
+    sh.quadraticCurveTo(L+.05,h,L-r,h); sh.lineTo(0,h); sh.closePath();
+    const g=new THREE.ExtrudeGeometry(sh,{depth:.09,bevelEnabled:true,bevelThickness:.035,bevelSize:.035,bevelSegments:4,curveSegments:12});
+    g.translate(-L/2,0,-.045);
+    const plastic=c=>new THREE.MeshPhongMaterial({color:c,shininess:90,specular:0xffffff});
+    knife.add(new THREE.Mesh(g,plastic(0x2fd3c4)));
+    const hg=new THREE.CylinderGeometry(.17,.17,1.3,24); hg.rotateZ(Math.PI/2);
+    const hd=new THREE.Mesh(hg,plastic(0xffb21e)); hd.position.set(-L/2-.62,h*.62,0); hd.scale.set(1,1.5,1.1); knife.add(hd);
+    const cap=new THREE.Mesh(new THREE.SphereGeometry(.2,24,16),plastic(0xff4f8b)); cap.position.set(-L/2-1.27,h*.62,0); cap.scale.set(.7,1.5,1.1); knife.add(cap);
+    const guard=new THREE.Mesh(new THREE.BoxGeometry(.12,h*.95,.2),plastic(0xff4f8b)); guard.position.set(-L/2-.02,h*.5,0); knife.add(guard);
+    knife.userData.L=L;
+  })();
+  scene.add(kwrap); kwrap.visible=false;
+
+  function resize(){
+    const w=stage.clientWidth, h=stage.clientHeight; if(!w||!h) return;
+    renderer.setSize(w,h,false); camera.aspect=w/h; camera.updateProjectionMatrix(); dirty=true;
+  }
+  new ResizeObserver(resize).observe(stage);
+
+  /* ---------- cores ---------- */
+  let colorKey=-1;
+  const jr=.55,jg=.36,jb=.96;
+  function recolorAll(){ colorKey=-1; dirty=true; }
+  function applyColors(k){
+    const m=maps[k], st=stages[k], np=st.cols*st.rows;
+    const sr=new Float32Array(np), sg=new Float32Array(np), sb=new Float32Array(np), cn=new Float32Array(np);
+    for(let j=0;j<N;j++){ const rj=m.rowMap[j]*st.cols; for(let i=0;i<N;i++){
+      const p=rj+m.colMap[i], q=(j*N+i)*3; sr[p]+=pix[q]; sg[p]+=pix[q+1]; sb[p]+=pix[q+2]; cn[p]++; } }
+    const kk=Math.pow(k/NS,1.35)*.97+(k===NS?.03:0);
+    const bevel=Math.max(1,Math.round(.11/S*(1-.6*kk)));
+    const col=new THREE.Color();
+    for(let j=0;j<N;j++){ const rj=m.rowMap[j]*st.cols; for(let i=0;i<N;i++){
+      const p=rj+m.colMap[i], n=cn[p];
+      let r=sr[p]/n, g=sg[p]/n, b=sb[p]/n;
+      if(k===NS){ const q=(j*N+i)*3; r=pix[q]; g=pix[q+1]; b=pix[q+2]; }
+      const jj=jr+(j/N-.5)*.06;
+      let R=lerp(jj,r,kk), G=lerp(jg,g,kk), B=lerp(jb,b,kk);
+      const e=Math.min(m.ex[i],m.ey[j]);
+      if(e<bevel){ const f=(1-e/bevel)*.32*(1-kk); R+=(1-R)*f; G+=(1-G)*f; B+=(1-B)*f; }
+      col.setRGB(R,G,B); capMesh.setColorAt(j*N+i,col);
+    } }
+    capMesh.instanceColor.needsUpdate=true;
+  }
+
+  /* ---------- posições ---------- */
+  const ox=new Float32Array(N), oz=new Float32Array(N);
+  function applyMatrices(kPrev,kNew,e,gs,hs){
+    const a=maps[kPrev], b=maps[kNew];
+    for(let i=0;i<N;i++){ ox[i]=lerp(a.offX[i],b.offX[i],e)*gs; oz[i]=lerp(a.offZ[i],b.offZ[i],e)*gs; }
+    const bh=H*hs, sc=S*1.02, ba=baseMesh.instanceMatrix.array, ca=capMesh.instanceMatrix.array;
+    let o=0;
+    for(let j=0;j<N;j++){ const z=bz[j]+oz[j]; for(let i=0;i<N;i++){
+      const x=bx[i]+ox[i];
+      ba[o]=sc;ba[o+1]=0;ba[o+2]=0;ba[o+3]=0; ba[o+4]=0;ba[o+5]=bh;ba[o+6]=0;ba[o+7]=0; ba[o+8]=0;ba[o+9]=0;ba[o+10]=sc;ba[o+11]=0; ba[o+12]=x;ba[o+13]=bh/2;ba[o+14]=z;ba[o+15]=1;
+      ca[o]=sc;ca[o+1]=0;ca[o+2]=0;ca[o+3]=0; ca[o+4]=0;ca[o+5]=CAP;ca[o+6]=0;ca[o+7]=0; ca[o+8]=0;ca[o+9]=0;ca[o+10]=sc;ca[o+11]=0; ca[o+12]=x;ca[o+13]=bh+CAP/2;ca[o+14]=z;ca[o+15]=1;
+      o+=16; } }
+    baseMesh.instanceMatrix.needsUpdate=true; capMesh.instanceMatrix.needsUpdate=true;
+  }
+
+  /* ---------- UI ---------- */
+  const $=id=>document.getElementById(id);
+  const elTitle=$('title'), elHandle=$('handle'), elPill=$('pill'), elPillH=$('pillh'), elCuts=$('cuts'), elPix=$('pixels');
+  const fmt=n=>n.toLocaleString('pt-BR');
+  let lastTxt='';
+  function setHud(k,r){
+    const st=stages[k], fin=r>.35;
+    const px=st.cols*st.rows, tt=fin?'f':'i'+k;
+    if(tt!==lastTxt+'' ){ lastTxt=tt; }
+    elCuts.textContent=fmt(st.c)+(st.c===1?' CORTE':' CORTES');
+    elPix.textContent=fmt(px)+(px===1?' PIXEL':' PIXELS');
+    const t1=$('t1').value.trim()||' ', t2=$('t2').value.trim(), hd=$('hd').value.trim();
+    elTitle.textContent=fin?((t2||'Ele')+' voltou!'):t1;
+    elTitle.classList.toggle('final',fin);
+    elHandle.textContent=hd; elPillH.textContent=hd;
+    const showPill=r>.9;
+    elPill.hidden=!showPill; elHandle.hidden=showPill;
+  }
+
+  /* ---------- timeline ---------- */
+  let dirty=true, playing=true, u=0, lastNow=performance.now(), shown=null;
+  const tc=$('tc'), seek=$('seek'), sp=$('sp');
+  function evaluate(uu){
+    let k=0,local=1,r=0;
+    if(uu<T0){ k=0; }
+    else if(uu<T0+NS*TS){ const x=(uu-T0)/TS; k=Math.floor(x)+1; local=x-(k-1); }
+    else { k=NS; local=1; r=clamp((uu-(T0+NS*TS))/REVEAL,0,1); }
+    const kPrev=Math.max(0,k-1);
+    const e=k===0?1:easeOut(clamp((local-.3)/.5,0,1));
+    const kAssign=(k===0||local>=.3)?k:kPrev;
+    const re=easeIO(r);
+    return {k,kPrev,local,r,e,kAssign,gs:1-re,hs:1-.62*re,re};
+  }
+  function render(){
+    const s=evaluate(u);
+    const key=[s.k,s.e.toFixed(3),s.re.toFixed(3)].join('|');
+    if(key!==shown){
+      shown=key;
+      if(colorKey!==s.kAssign){ applyColors(s.kAssign); colorKey=s.kAssign; }
+      applyMatrices(s.kPrev,s.k,s.e,s.gs,s.hs);
+    } else if(colorKey!==s.kAssign){ applyColors(s.kAssign); colorKey=s.kAssign; }
+    // faca
+    const cutting=s.k>=1&&s.r===0&&s.local<.78;
+    kwrap.visible=cutting;
+    if(cutting){
+      const vertical=s.k%2===1, dir=(s.k%4<2)?1:-1;
+      const t=easeIO(clamp(s.local/.72,0,1)), reach=W*.95;
+      const p=lerp(-reach,reach,dir>0?t:1-t);
+      const dip=Math.sin(Math.PI*clamp(s.local/.72,0,1));
+      const y=lerp(.55,-.06,Math.pow(dip,.6));
+      kwrap.position.set(vertical?p:-W*.08, y, vertical?-W*.08:p);
+      kwrap.rotation.y=vertical?Math.PI/2:0;
+      knife.rotation.z=(vertical?-1:1)*(1-dip)*.12*dir;
+    }
+    // câmera
+    const re=s.re;
+    camera.position.set(0,lerp(19.2,18.6,re),lerp(7.6,4.2,re));
+    camera.lookAt(0,0,lerp(.35,.3,re));
+    camera.updateMatrixWorld();
+    setHud(s.kAssign,s.r);
+    renderer.render(scene,camera);
+    tc.textContent=(u/ (Number(sp.value)||1)).toFixed(1)+'s';
+    seek.value=Math.round(u/TOTAL*1000);
+  }
+  function loop(now){
+    const dt=Math.min(.05,(now-lastNow)/1000); lastNow=now;
+    if(playing){ u+=dt*Number(sp.value); if(u>=TOTAL){ u=TOTAL; playing=false; $('play').textContent='Tocar'; } dirty=true; }
+    if(dirty){ dirty=false; render(); }
+    requestAnimationFrame(loop);
+  }
+
+  /* ---------- eventos ---------- */
+  $('replay').onclick=()=>{ u=0; playing=true; $('play').textContent='Pausar'; shown=null; dirty=true; };
+  $('play').onclick=()=>{ if(u>=TOTAL){u=0;shown=null;} playing=!playing; $('play').textContent=playing?'Pausar':'Tocar'; dirty=true; };
+  seek.oninput=()=>{ u=Number(seek.value)/1000*TOTAL; playing=false; $('play').textContent='Tocar'; dirty=true; };
+  sp.oninput=()=>{ $('spv').textContent=Number(sp.value).toFixed(1).replace('.0','')+'×'; dirty=true; };
+  ['t1','t2','hd'].forEach(id=>$(id).addEventListener('input',()=>{dirty=true;}));
+  $('img').addEventListener('change',e=>{
+    const f=e.target.files&&e.target.files[0]; if(!f) return;
+    const url=URL.createObjectURL(f), im=new Image();
+    im.onload=()=>{ loadToGrid(im); URL.revokeObjectURL(url); $('replay').click(); };
+    im.src=url;
+  });
+
+  loadToGrid(defaultImage());
+  resize();
+  document.fonts&&document.fonts.ready.then(()=>{dirty=true;});
+  window.__fat={setU:v=>{u=v;playing=false;dirty=true;},TOTAL,T0,TS,NS,REVEAL};
+  requestAnimationFrame(loop);
+})();
+</script>
+
+</html>
